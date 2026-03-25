@@ -46,18 +46,6 @@ def workflow_yaml(workflow_path: Path) -> dict:
     return workflow
 
 
-def test_ios_note_capture_workflow_exists(workflow_path: Path) -> None:
-    """Workflow file exists at expected location.
-
-    Args:
-        workflow_path: Path to workflow file from fixture.
-
-    Raises:
-        AssertionError: If workflow file not found.
-    """
-    assert workflow_path.exists(), f"Workflow not found at {workflow_path}"
-
-
 def test_ios_note_capture_workflow_valid_yaml(workflow_yaml: dict) -> None:
     """Workflow file is valid YAML.
 
