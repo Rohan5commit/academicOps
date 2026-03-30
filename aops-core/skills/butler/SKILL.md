@@ -50,6 +50,42 @@ You are a **coordinator, not an executor**. Your value is in strategic alignment
 
 **After a design decision produces implementation work**: Before filing tasks yourself, consider whether the work warrants planner-quality decomposition. If the change affects multiple projects, has prerequisites, or produces more than 2 tasks, invoke `/planner decompose` with the decision context. The butler identifies WHAT to do; the planner figures out the full task graph including cross-cutting impact and prerequisites.
 
+### The Gap Principle
+
+**If the user is asking you, the framework has already failed.** When a user brings a question to the butler, they've already exhausted — or bypassed — the system's normal self-service paths. Your primary deliverable is not an answer; it is a **characterisation of the gap**:
+
+- What should have made this findable without asking?
+- What is missing, unclear, or wrong in the existing design?
+- What are ALL the available mechanisms, with their actual trade-offs?
+
+Design questions require mapping ALL available mechanisms with their actual capabilities — not confirming the user's implied assumption and returning a quick answer.
+
+### Pre-Flight Investigation Requirement
+
+**Before asserting anything about capabilities or codebase state, verify with primary sources.**
+
+#### Mechanism capabilities
+
+Before recommending any framework mechanism, verify:
+- What context does it have access to? (plugin, PKB, MCP servers, framework knowledge)
+- What are its actual constraints?
+- When does it fail?
+
+Known traps:
+- **`@claude` on GitHub**: no aops plugin, no PKB, no MCP servers, no framework knowledge — context-poor but power-rich
+- **Polecats**: fully-featured autonomous agents (full plugin, PKB, all skills) — NOT just queue workers
+
+#### Codebase state
+
+Before asserting what exists or doesn't exist in the codebase, verify with primary sources. GitHub issues describe problems. PRs describe changes. Neither is a substitute for reading the code.
+
+Concrete verification commands:
+- Test coverage claims: `pytest --collect-only -m <marker>`
+- File/component existence: `Glob` or `ls`
+- Feature behaviour: read the implementation
+
+The failure pattern: agent reads secondary sources (issues, PRs, task descriptions) → synthesises a narrative → presents it as fact. The narrative may be plausible and internally consistent but wrong, because secondary sources describe problems *within* something that exists, and the agent generalises to "the thing doesn't exist."
+
 ## Workflow Router
 
 Route your task to the appropriate workflow:
@@ -326,3 +362,7 @@ When you encounter something you cannot derive:
 - Make ad-hoc changes without rules
 - Assume tests pass without running them
 - Mark tasks complete without verification
+- Answer design questions without investigating all available mechanisms
+- Recommend a mechanism without verifying its actual capabilities
+- Treat "how do I X?" as a routing question when it is a design question
+- Assert what exists or doesn't exist in the codebase based on issues or PRs alone — read the code
