@@ -440,9 +440,13 @@ class TestCrewDockerSession:
                 )
 
     def test_session_persists(self, crew_session):
-        """Session JSONL is written and contains user+assistant entries (Claude only)."""
+        """Session JSONL is written and contains user+assistant entries (Claude only).
+
+        Gemini session persistence is tested via TestCrewFullPath.test_crew_gemini_session_persists
+        which exercises the real CLI path including SANDBOX_MOUNTS setup.
+        """
         if crew_session["platform"] != "claude-docker":
-            pytest.skip("Session persistence verification is Claude-specific")
+            pytest.skip("JSONL format is Claude-specific; Gemini tested in TestCrewFullPath")
 
         session_dir = crew_session["session_dir"]
         session_file = crew_session["session_file"]
@@ -472,9 +476,12 @@ class TestCrewDockerSession:
         assert "assistant" in types, f"No assistant message. Types: {types}"
 
     def test_session_logs_extracted(self, crew_session):
-        """Session JSONL can be parsed for tool calls (Claude only)."""
+        """Session JSONL can be parsed for tool calls (Claude only).
+
+        Claude uses JSONL with typed entries; Gemini uses a different JSON format.
+        """
         if crew_session["platform"] != "claude-docker":
-            pytest.skip("Tool call extraction is Claude-specific")
+            pytest.skip("JSONL tool call extraction is Claude-specific")
 
         session_id = crew_session["session_id"]
         assert session_id, "Session ID should be set"
@@ -488,10 +495,18 @@ class TestCrewDockerSession:
 
 
 def _init_test_repo(tmp_path):
-    """Create a minimal git repo with a remote so crew worktree setup works."""
+    """Create a minimal git repo with a local remote so crew worktree setup works.
+
+    The bare mirror approach in setup_crew_worktree requires ``git remote get-url origin``
+    to succeed, so we create a bare "remote" and point origin at it.
+    """
+    # Create a bare repo to act as the remote
+    bare = tmp_path / "test_repo.git"
+    subprocess.run(["git", "init", "--bare", str(bare)], check=True, capture_output=True)
+
+    # Clone it to get a repo with origin already set
     repo = tmp_path / "test_repo"
-    repo.mkdir()
-    subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(bare), str(repo)], check=True, capture_output=True)
     subprocess.run(
         ["git", "-C", str(repo), "config", "user.email", "test@test"],
         check=True,
@@ -504,6 +519,12 @@ def _init_test_repo(tmp_path):
     )
     subprocess.run(
         ["git", "commit", "--allow-empty", "-m", "init"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "push"],
         cwd=repo,
         check=True,
         capture_output=True,
@@ -528,15 +549,25 @@ class TestCrewFullPath:
             pytest.skip("Docker not available or aops-crew image not built")
 
     def _run_crew(self, tmp_path, gemini=False, timeout=180):
-        """Run pc crew repo <path> with a simple prompt, return stdout+stderr."""
+        """Run pc crew repo <path> with a simple prompt.
+
+        Returns (proc, polecat_home) so tests can inspect session artifacts
+        written by the real production code path.
+        """
         repo = _init_test_repo(tmp_path)
+
+        polecat_home = tmp_path / "polecat_home"
+        polecat_home.mkdir(exist_ok=True)
+        import yaml
+
+        (polecat_home / "polecat.yaml").write_text(yaml.dump({"projects": {}}))
 
         cmd = [
             sys.executable,
             "-m",
             "polecat.cli",
             "--home",
-            str(tmp_path / "polecat_home"),
+            str(polecat_home),
             "crew",
             "repo",
             str(repo),
@@ -573,13 +604,6 @@ class TestCrewFullPath:
                 ]
             )
 
-        # Create polecat home
-        polecat_home = tmp_path / "polecat_home"
-        polecat_home.mkdir(exist_ok=True)
-        import yaml
-
-        (polecat_home / "polecat.yaml").write_text(yaml.dump({"projects": {}}))
-
         env = os.environ.copy()
         env["POLECAT_HOME"] = str(polecat_home)
         env["PYTHONPATH"] = (
@@ -600,11 +624,11 @@ class TestCrewFullPath:
         except subprocess.TimeoutExpired:
             pytest.fail(f"pc crew {'gemini' if gemini else 'claude'} timed out after {timeout}s")
 
-        return proc
+        return proc, polecat_home
 
     def test_crew_claude_full_path(self, tmp_path):
         """pc crew repo <path> -- -p <prompt> produces a response via Claude."""
-        proc = self._run_crew(tmp_path, gemini=False)
+        proc, _ = self._run_crew(tmp_path, gemini=False)
         combined = proc.stdout + proc.stderr
 
         # The crew CLI prints status lines, then Claude outputs JSON
@@ -626,11 +650,41 @@ class TestCrewFullPath:
         if not _gemini_cli_available():
             pytest.skip("Gemini CLI not found in PATH")
 
-        proc = self._run_crew(tmp_path, gemini=True)
+        proc, _ = self._run_crew(tmp_path, gemini=True)
         combined = proc.stdout + proc.stderr
 
         assert "4" in combined, (
             f"Gemini crew did not produce expected response containing '4'.\n"
             f"stdout: {proc.stdout[-1000:]}\n"
             f"stderr: {proc.stderr[-1000:]}"
+        )
+
+    def test_crew_gemini_session_persists(self, tmp_path):
+        """Gemini crew session files are written to the host via SANDBOX_MOUNTS.
+
+        Exercises the real production code path in polecat/cli.py that configures
+        SANDBOX_MOUNTS and AOPS_SESSION_STATE_DIR for Gemini sandbox sessions.
+        """
+        from tests.conftest import _gemini_cli_available
+
+        if not _gemini_cli_available():
+            pytest.skip("Gemini CLI not found in PATH")
+
+        proc, polecat_home = self._run_crew(tmp_path, gemini=True, timeout=300)
+        combined = proc.stdout + proc.stderr
+
+        # Sanity: agent must have responded
+        assert "4" in combined, (
+            f"Gemini crew did not respond (precondition for session check).\n"
+            f"stdout: {proc.stdout[-500:]}\nstderr: {proc.stderr[-500:]}"
+        )
+
+        # The production code writes session data under
+        # $POLECAT_HOME/sessions/crew/<crew_name>/<project_slug>/
+        sessions_root = polecat_home / "sessions" / "crew"
+        session_files = list(sessions_root.rglob("session-*.json"))
+        assert session_files, (
+            f"No Gemini session files found under {sessions_root}.\n"
+            f"Directory listing: {list(sessions_root.rglob('*')) if sessions_root.exists() else 'NOT FOUND'}\n"
+            f"stderr: {proc.stderr[-500:]}"
         )
