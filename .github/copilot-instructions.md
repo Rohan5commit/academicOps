@@ -33,7 +33,7 @@ academicOps/
 │   ├── rules/        # AXIOMS.md (inviolable principles)
 │   └── skills/       # Domain skills
 ├── .github/
-│   ├── agents/       # Agent prompts (pr-reviewer, enforcer, merge-prep, qa, summary-brief)
+│   ├── agents/       # Agent prompts (pr-reviewer, enforcer, merge-prep, qa)
 │   └── workflows/    # GitHub Actions (12 workflows)
 ├── aops-core/        # Framework core
 │   ├── hooks/        # Session lifecycle hooks
