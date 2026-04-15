@@ -3817,12 +3817,13 @@ def run(
             "--setting-sources=user,project",
         ]
 
+        max_turns = _compute_max_turns(task)
         if interactive:
             # Interactive: just append the prompt as positional arg
             cmd.append(prompt)
         else:
             # Headless: use -p for print mode
-            cmd.extend(["-p", prompt, "--max-turns", _compute_max_turns(task)])
+            cmd.extend(["-p", prompt, "--max-turns", max_turns])
 
     # Set session type environment variable for hooks to detect
     # Use sanitized env: SSH stripped, git auth set to bot token only
@@ -3966,7 +3967,7 @@ def run(
                 print(f"⚠️  Warning: Failed to save transcript: {e}", file=sys.stderr)
 
             # Detect turn-budget exhaustion and emit supervisor-friendly diagnostic
-            _emit_budget_hit_diagnostic(result.stdout, result.stderr, _compute_max_turns(task))
+            _emit_budget_hit_diagnostic(result.stdout, result.stderr, max_turns)
 
             # Analyze the transcript for failures
             analyze_func = getattr(manager, "analyze_transcript", None)
