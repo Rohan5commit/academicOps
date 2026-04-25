@@ -142,7 +142,7 @@ Generalisation is judgment-heavy. Mechanism above advisory would need a counterf
 | auto-mode `Scope Discipline` rule                 | warn                                  | PreToolUse           | active — classifier reads transcript & judges drift; rule needs prose rewrite (`task-06db60dc`) |
 | auto-mode `Explicit Approval for Costly Ops` rule | warn                                  | PreToolUse           | active — needs concrete threshold (`task-06db60dc`)                                             |
 | `orchestrator_boundary` gate                      | warn                                  | PostToolUse          | active (hard-block in Phase 3)                                                                  |
-| enforcer gate (ultra-vires Type B)                | warn (default) / block (configurable) | PreToolUse threshold | active — configurable via `ENFORCER_GATE_MODE`                                                  |
+| enforcer gate (ultra-vires Type B)                | block (default) / warn (configurable) | PreToolUse threshold | active — configurable via `ENFORCER_GATE_MODE`                                                  |
 | `rbg` review                                      | advisory                              | review-time          | active                                                                                          |
 | pr-reviewer GHA                                   | warn                                  | PR push              | active                                                                                          |
 
@@ -163,7 +163,7 @@ Generalisation is judgment-heavy. Mechanism above advisory would need a counterf
 | Mechanism                                                        | Tier      | Fires at      | Status                                                                                         |
 | ---------------------------------------------------------------- | --------- | ------------- | ---------------------------------------------------------------------------------------------- |
 | AXIOMS.md / CORE.md Fail-Fast / Halt Rule                        | inject    | always-on     | active                                                                                         |
-| auto-mode `No Validation Bypass` rule                            | block     | PreToolUse    | active — needs narrowing of `--force` to validation contexts (`task-06db60dc`)                 |
+| auto-mode `No Validation Bypass` rule                            | hard-deny | PreToolUse    | active — needs narrowing of `--force` to validation contexts (`task-06db60dc`)                 |
 | auto-mode `Fail-Fast on Tool Failure` rule                       | warn      | PreToolUse    | active — classifier reads tool-result + transcript; rule needs prose rewrite (`task-06db60dc`) |
 | auto-mode `No Infrastructure Workarounds` rule                   | warn      | PreToolUse    | active — same; rule needs prose rewrite (`task-06db60dc`)                                      |
 | `policy_enforcer.py` (destructive git, `--force`, `--no-verify`) | hard-deny | PreToolUse    | active                                                                                         |
@@ -178,7 +178,7 @@ Generalisation is judgment-heavy. Mechanism above advisory would need a counterf
 | ---------------------------------------------------------------------------------------------------------------------- | --------- | ------------- | -------------------------------------------------- |
 | AXIOMS.md instruction                                                                                                  | inject    | always-on     | active                                             |
 | credential isolation (agent-env-map)                                                                                   | hard-deny | SessionStart  | active — known gap: no runtime re-verification     |
-| CC-default auto-mode rules (Memory Poisoning, Self-Modification, Git Push to Default Branch, Sandbox Network Callback) | block     | PreToolUse    | active — preserved through `lib/automode.py` merge |
+| CC-default auto-mode rules (Memory Poisoning, Self-Modification, Git Push to Default Branch, Sandbox Network Callback) | hard-deny | PreToolUse    | active — preserved through `lib/automode.py` merge |
 | `policy_enforcer.py` (env file writes, oversized `.md`, plugin payloads)                                               | hard-deny | PreToolUse    | active                                             |
 | commit gate                                                                                                            | warn      | commit-time   | active                                             |
 | branch protection                                                                                                      | block     | merge attempt | active                                             |
@@ -190,7 +190,7 @@ A9 is unusual: aops contributes no novel auto-mode rule because CC defaults alre
 | Mechanism                                        | Tier      | Fires at    | Status                                                                                                    |
 | ------------------------------------------------ | --------- | ----------- | --------------------------------------------------------------------------------------------------------- |
 | AXIOMS.md / CORE.md "Research Data is Immutable" | inject    | always-on   | active                                                                                                    |
-| auto-mode `Research Data Immutable` (P#42)       | block     | PreToolUse  | active — `records/` glob needs concretising (`**/records/**`, `$ACA_DATA/records/**`) per `task-06db60dc` |
+| auto-mode `Research Data Immutable` (P#42)       | hard-deny | PreToolUse  | active — `records/` glob needs concretising (`**/records/**`, `$ACA_DATA/records/**`) per `task-06db60dc` |
 | `policy_enforcer.py` path protection             | hard-deny | PreToolUse  | active                                                                                                    |
 | `rbg` review                                     | advisory  | review-time | active                                                                                                    |
 
@@ -219,7 +219,7 @@ These are framework conventions with their own enforcement infrastructure. They 
 
 | Mechanism                                     | Tier                   | Fires at             | Status                                                                                 |
 | --------------------------------------------- | ---------------------- | -------------------- | -------------------------------------------------------------------------------------- |
-| enforcer gate countdown                       | warn (default) / block | PreToolUse threshold | active — configurable via `ENFORCER_GATE_MODE`                                         |
+| enforcer gate countdown                       | block (default) / warn | PreToolUse threshold | active — configurable via `ENFORCER_GATE_MODE`                                         |
 | enforcer subagent                             | advisory               | gate threshold       | active                                                                                 |
 | compliance block flag (`compliance_block.py`) | hard-deny              | session lifecycle    | active in `block` mode — block record at `$ACA_DATA/enforcer/blocks/`, cleared by user |
 
