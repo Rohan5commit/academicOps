@@ -97,7 +97,7 @@ Pipeline (Capture → Soft gates → Hard blocks → Review → Handover → Mer
 | Hydration    | hydrator / skills                    | inject     | UserPrompt     | active                                                                                                     |
 | Hydration    | hydration gate                       | warn       | lifecycle      | active                                                                                                     |
 | Handover     | /dump / reflection                   | inject     | invocation     | active                                                                                                     |
-| Handover     | handover gate                        | warn/block | Stop           | active                                                                                                     |
+| Handover     | handover gate                        | warn/block | Stop           | active — uses `set_handover_invoked`/`reset_handover_invoked` custom actions (custom_actions.py) for state tracking |
 | Audit        | countdown / subagent                 | warn/block | threshold      | active                                                                                                     |
 | Audit        | compliance block flag                | hard-deny  | lifecycle      | active                                                                                                     |
 | Pipeline     | pr-reviewer / enforcer               | warn       | PR push        | active                                                                                                     |
