@@ -12,8 +12,7 @@ to the PKB. Read-only analysis.
 Usage:
     python scripts/weight_calc_substrate_prototype.py [tasks_dir]
 
-Defaults to ~/brain/tasks. Writes a comparison table to stdout and to
-scripts/prototype_output.txt.
+Defaults to ~/brain/tasks. Writes a comparison table to stdout.
 """
 
 from __future__ import annotations
