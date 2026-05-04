@@ -62,10 +62,15 @@ jobs:
     timeout-minutes: 45
     name: Merge Prep
     runs-on: ubuntu-latest
-    # Per-PR concurrency prevents duplicate runs on the same PR across cron ticks
+    # Per-PR concurrency prevents duplicate runs on the same PR across cron ticks.
+    # cancel-in-progress: false — never kill an in-flight agent. The agent may
+    # have pushed fix commits already; cancelling mid-fix leaves the PR in a
+    # half-applied state with no follow-up. Queue duplicates instead, and the
+    # next run's loop-check (Merge-Prep-By: trailer) self-skips when there's
+    # nothing new to do.
     concurrency:
       group: merge-prep-${{ inputs.pr_number }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write
@@ -263,7 +268,45 @@ jobs:
         if: steps.loop-check.outputs.skip != 'true' && steps.ceiling-check.outputs.exceeded != 'true' && (steps.claude.outcome == 'success' || steps.fast-path.outputs.skip_agent == 'true')
         run: |
           REPO="${{ github.repository }}"
-          HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq '.headRefOid')
+          REVIEWED_SHA="${{ steps.pr-info.outputs.sha }}"
+          CURRENT_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq '.headRefOid')
+
+          # SHA drift check: only stamp success on a SHA the agent actually
+          # reviewed. If HEAD moved during the run AND any of the intervening
+          # commits are external (no Merge-Prep-By: trailer), the new HEAD has
+          # not been reviewed. Refuse to stamp; next cron tick re-evaluates.
+          if [ "$CURRENT_SHA" = "$REVIEWED_SHA" ]; then
+            TARGET_SHA="$REVIEWED_SHA"
+            echo "HEAD unchanged since dispatch ($REVIEWED_SHA)"
+          else
+            TOTAL=$(gh api "repos/$REPO/compare/$REVIEWED_SHA...$CURRENT_SHA" \
+              --jq '.commits | length' 2>/dev/null || echo "0")
+            TRAILED=$(gh api "repos/$REPO/compare/$REVIEWED_SHA...$CURRENT_SHA" \
+              --jq '[.commits[] | select(.commit.message | contains("Merge-Prep-By:"))] | length' 2>/dev/null || echo "0")
+            if [ "$TOTAL" -gt 0 ] && [ "$TOTAL" = "$TRAILED" ]; then
+              TARGET_SHA="$CURRENT_SHA"
+              echo "All $TOTAL intervening commits are merge-prep's own — stamping current HEAD ($CURRENT_SHA)"
+            else
+              EXTERNAL=$((TOTAL - TRAILED))
+              echo "WARNING: $EXTERNAL external commit(s) pushed during merge-prep run"
+              echo "Reviewed SHA: $REVIEWED_SHA"
+              echo "Current HEAD: $CURRENT_SHA"
+              echo "Refusing to stamp merge-prep-status on unreviewed code."
+              BODY=$(cat <<EOF
+          ## Merge Prep: superseded
+
+          $EXTERNAL external commit(s) pushed during this merge-prep run. Not stamping success — the current HEAD has not been reviewed by this run.
+
+          - Reviewed SHA: \`$REVIEWED_SHA\`
+          - Current HEAD: \`$CURRENT_SHA\`
+
+          Next cron tick will pick up the new HEAD and re-run merge-prep.
+          EOF
+          )
+              gh pr comment "$PR_NUMBER" --repo "$REPO" --body "$BODY"
+              exit 0
+            fi
+          fi
 
           # Guard: refuse to approve if any CHANGES_REQUESTED reviews remain undismissed.
           # The agent must either fix + dismiss, or explicitly flag as unresolvable.
@@ -276,7 +319,7 @@ jobs:
               --jq '[.[] | {state, login: .user.login}] | group_by(.login) | map(last) | map(select(.state == "CHANGES_REQUESTED")) | map(.login) | join(", ")')
             gh pr comment "$PR_NUMBER" --repo "$REPO" \
               --body "Merge Prep blocked: $UNRESOLVED_CR CHANGES_REQUESTED review(s) from $REVIEWERS remain undismissed. Agent must fix and dismiss, or flag as false positive and dismiss. Re-run after resolving."
-            gh api "repos/$REPO/statuses/$HEAD_SHA" \
+            gh api "repos/$REPO/statuses/$TARGET_SHA" \
               -f state="failure" \
               -f context="merge-prep-status" \
               -f description="Blocked: $UNRESOLVED_CR CHANGES_REQUESTED review(s) unaddressed" \
@@ -304,11 +347,10 @@ jobs:
               }
           fi
 
-          # Set merge-prep-status commit status
-          # Re-fetch HEAD SHA — the agent may have pushed new commits during its run
-          HEAD_SHA=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq '.headRefOid')
-          echo "Setting merge-prep-status on HEAD: $HEAD_SHA"
-          gh api "repos/$REPO/statuses/$HEAD_SHA" \
+          # Set merge-prep-status on the SHA we actually reviewed
+          # (or one composed entirely of merge-prep's own follow-up commits).
+          echo "Setting merge-prep-status on $TARGET_SHA"
+          gh api "repos/$REPO/statuses/$TARGET_SHA" \
             -f state="success" \
             -f context="merge-prep-status" \
             -f description="Merge prep complete — ready for summary" \
